@@ -11,9 +11,6 @@
 
 <x-layouts.admin :title="$title" :pageTitle="$pageTitle">
 
-    <!-- =========================================================================
-         2. BAGIAN STYLING (CSS NATIVE - TANPA TAILWIND)
-         ========================================================================= -->
     <style>
         :root {
             --sultaf-maroon: #7A1C1C;
@@ -225,11 +222,15 @@
                                 {{ $notif->created_at ? $notif->created_at->format('d M Y H:i') : '-' }}
                             </td>
                             <td class="promo-text-right">
-                                <form method="POST" action="{{ route('admin.promo.destroy', $notif->id_notifikasi) }}"
-                                    onsubmit="return confirm('Hapus notifikasi ini?');">
+                                {{-- DIUBAH: Menghapus onsubmit, menambahkan ID form, dan memanggil modal --}}
+                                <form id="delete-notif-form-{{ $notif->id_notifikasi }}" method="POST" action="{{ route('admin.promo.destroy', $notif->id_notifikasi) }}">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit" class="promo-btn-delete">Hapus</button>
+                                    <button type="button" 
+                                            onclick="openDeleteModal('delete-notif-form-{{ $notif->id_notifikasi }}', '{{ addslashes($notif->judul) }}')" 
+                                            class="promo-btn-delete">
+                                        Hapus
+                                    </button>
                                 </form>
                             </td>
                         </tr>

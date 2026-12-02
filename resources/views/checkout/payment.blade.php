@@ -45,7 +45,7 @@
                         </label>
                         
                         <label class="cursor-pointer">
-                            <input type="radio" name="metode_pembayaran" value="non_tunai" class="peer hidden" {{ old('metode_pembayaran') === 'qris' ? 'checked' : '' }} required>
+                            <input type="radio" name="metode_pembayaran" value="non_tunai" class="peer hidden" {{ old('metode_pembayaran') === 'non_tunai' ? 'checked' : '' }} required>
                             <div class="flex items-center gap-3 p-4 rounded-xl border border-sultaf-border bg-white font-semibold text-sultaf-ink
                                         peer-checked:bg-sultaf-maroon peer-checked:text-white peer-checked:border-sultaf-maroon transition-colors">
                                 <span class="text-xl">📱</span> {{ __('Non Tunai') }}
@@ -59,11 +59,24 @@
                     <div class="space-y-4">
                         <div>
                             <label class="block text-sm font-semibold text-sultaf-ink mb-1.5">{{ __('Full Name') }}</label>
-                            <input type="text" name="nama_pelanggan" value="{{ old('nama_pelanggan', auth()->user()->username ?? '') }}" required class="input-field">
+                            {{-- Tambahkan id="nama_pelanggan" --}}
+                            <input type="text" name="nama_pelanggan" id="nama_pelanggan" value="{{ old('nama_pelanggan', auth()->user()->username ?? '') }}" required 
+                                   class="w-full border border-sultaf-border rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-sultaf-maroon transition-colors">
+                            {{-- Pesan Eror Laravel (Backend) --}}
+                            @error('nama_pelanggan') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                            {{-- Pesan Eror JavaScript (Frontend) --}}
+                            <p id="error-nama_pelanggan" class="text-red-500 text-xs mt-1 hidden"></p>
                         </div>
+                        
                         <div>
                             <label class="block text-sm font-semibold text-sultaf-ink mb-1.5">{{ __('Phone Number') }}</label>
-                            <input type="text" name="no_telepon" value="{{ old('no_telepon', auth()->user()->no_hp ?? '') }}" placeholder="+62 812 3456 789" required class="input-field">
+                            {{-- Tambahkan id="no_telepon" --}}
+                            <input type="text" name="no_telepon" id="no_telepon" value="{{ old('no_telepon', auth()->user()->no_hp ?? '') }}" placeholder="08123456789" required 
+                                   class="w-full border border-sultaf-border rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-sultaf-maroon transition-colors">
+                            {{-- Pesan Eror Laravel (Backend) --}}
+                            @error('no_telepon') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                            {{-- Pesan Eror JavaScript (Frontend) --}}
+                            <p id="error-no_telepon" class="text-red-500 text-xs mt-1 hidden"></p>
                         </div>
                     </div>
                 </form>
@@ -93,7 +106,7 @@
                         <span>-Rp {{ number_format($diskon, 0, ',', '.') }}</span>
                     </div>
 
-                    {{-- DIUBAH: Poin Didapat hanya muncul jika user sudah login --}}
+                    {{-- Poin Didapat hanya muncul jika user sudah login --}}
                     @auth
                     <div class="flex justify-between text-sm text-sultaf-gold-light">
                         <span class="flex items-center gap-1">
@@ -140,7 +153,7 @@
         </div>
     </div>
 
-    {{-- ===================== JAVASCRIPT LOGIC (AJAX & MIDTRANS) ===================== --}}
+    {{-- ===================== JAVASCRIPT LOGIC (VALIDASI & MIDTRANS) ===================== --}}
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const form = document.getElementById('payment-form');
@@ -148,6 +161,76 @@
             const cashModal = document.getElementById('cashModal');
             const cashModalContent = document.getElementById('cashModalContent');
             const btnConfirmCash = document.getElementById('btnConfirmCash');
+
+            // Element Validasi
+            const inputNoTelp = document.getElementById('no_telepon');
+            const errorNoTelp = document.getElementById('error-no_telepon');
+            const inputNama = document.getElementById('nama_pelanggan');
+            const errorNama = document.getElementById('error-nama_pelanggan');
+
+            let isPhoneValid = false;
+            let isNameValid = false;
+
+            // --- LOGIKA VALIDASI REAL-TIME ---
+
+            // 1. Validasi No Telepon (Hanya Angka, 11-13 digit)
+            inputNoTelp.addEventListener('input', function() {
+                // Hapus karakter selain angka secara paksa
+                this.value = this.value.replace(/[^0-9]/g, '');
+                
+                const val = this.value;
+                // Regex: 11 sampai 13 digit angka
+                const regexPhone = /^[0-9]{11,13}$/;
+
+                if (val.length > 0 && !regexPhone.test(val)) {
+                    errorNoTelp.textContent = 'Nomor HP harus berupa angka dan berjumlah 11-13 digit.';
+                    errorNoTelp.classList.remove('hidden');
+                    this.classList.add('border-red-500', 'focus:border-red-500');
+                    this.classList.remove('border-sultaf-border');
+                    isPhoneValid = false;
+                } else if (val.length === 0) {
+                    errorNoTelp.textContent = 'Nomor HP wajib diisi.';
+                    errorNoTelp.classList.remove('hidden');
+                    this.classList.add('border-red-500', 'focus:border-red-500');
+                    this.classList.remove('border-sultaf-border');
+                    isPhoneValid = false;
+                } else {
+                    errorNoTelp.classList.add('hidden');
+                    this.classList.remove('border-red-500', 'focus:border-red-500');
+                    this.classList.add('border-sultaf-border');
+                    isPhoneValid = true;
+                }
+            });
+
+            // 2. Validasi Nama (Minimal 3 karakter)
+            inputNama.addEventListener('input', function() {
+                const val = this.value;
+                if (val.length > 0 && val.length < 3) {
+                    errorNama.textContent = 'Nama minimal 3 karakter.';
+                    errorNama.classList.remove('hidden');
+                    this.classList.add('border-red-500', 'focus:border-red-500');
+                    this.classList.remove('border-sultaf-border');
+                    isNameValid = false;
+                } else if (val.length === 0) {
+                    errorNama.textContent = 'Nama wajib diisi.';
+                    errorNama.classList.remove('hidden');
+                    this.classList.add('border-red-500', 'focus:border-red-500');
+                    this.classList.remove('border-sultaf-border');
+                    isNameValid = false;
+                } else {
+                    errorNama.classList.add('hidden');
+                    this.classList.remove('border-red-500', 'focus:border-red-500');
+                    this.classList.add('border-sultaf-border');
+                    isNameValid = true;
+                }
+            });
+
+            // Memicu validasi saat halaman dimuat (jika ada old value)
+            if(inputNoTelp.value) inputNoTelp.dispatchEvent(new Event('input'));
+            if(inputNama.value) inputNama.dispatchEvent(new Event('input'));
+
+
+            // --- LOGIKA PENGIRIMAN FORM & MIDTRANS ---
 
             function setLoading(isLoading) {
                 if (isLoading) {
@@ -221,9 +304,10 @@
             payButton.addEventListener('click', function(e) {
                 e.preventDefault();
 
-                if (!form.checkValidity()) {
-                    form.reportValidity(); 
-                    return;
+                // Cek apakah semua input valid
+                if (!isPhoneValid || !isNameValid) {
+                    alert('Harap perbaiki isian yang berwarna merah sebelum melanjutkan.');
+                    return; // Hentikan proses
                 }
 
                 const selectedMethod = document.querySelector('input[name="metode_pembayaran"]:checked').value;

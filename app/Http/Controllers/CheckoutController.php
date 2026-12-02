@@ -37,10 +37,10 @@ class CheckoutController extends Controller
     public function payment(): View
     {
         $this->ensureCartNotEmpty();
-        
+
         [$items, $subtotal, $tax, $diskon, $total, $promoId] = $this->calculateTotals();
-        
-        $pointsEarned = floor($total / 1000); 
+
+        $pointsEarned = floor($total / 1000);
         return view('checkout.payment', compact('subtotal', 'tax', 'diskon', 'total', 'pointsEarned'));
     }
 
@@ -49,13 +49,13 @@ class CheckoutController extends Controller
         $this->ensureCartNotEmpty();
 
         $validated = $request->validate([
-            'metode_pembayaran' => ['required', 'in:non_tunai,cash'],
+            'metode_pembayaran' => ['required', 'in:qris,cash'],
             'nama_pelanggan' => ['required', 'string', 'max:255'],
-            'no_telepon' => ['required', 'string', 'max:20'],
+            'no_telepon' => ['required', 'numeric', 'digits_between:11,13'],
         ]);
 
         session(['checkout.payment' => $validated]);
-        
+
         try {
             $transaksi = $this->createTransaksi();
         } catch (\Exception $e) {
@@ -80,31 +80,31 @@ class CheckoutController extends Controller
 
             foreach ($transaksi->detail_transaksi as $detail) {
                 $itemDetails[] = [
-                    'id'       => (string) $detail->id_menu,
-                    'price'    => (int) $detail->harga_satuan,
+                    'id' => (string) $detail->id_menu,
+                    'price' => (int) $detail->harga_satuan,
                     'quantity' => (int) $detail->jumlah,
-                    'name'     => $detail->menu->nama_menu,
+                    'name' => $detail->menu->nama_menu,
                 ];
             }
 
             $subtotal = $transaksi->detail_transaksi->sum('subtotal');
             $tax = $transaksi->total_bayar - $subtotal + $transaksi->diskon;
-            
+
             if ($tax > 0) {
                 $itemDetails[] = [
-                    'id'       => 'TAX',
-                    'price'    => (int) $tax,
+                    'id' => 'TAX',
+                    'price' => (int) $tax,
                     'quantity' => 1,
-                    'name'     => 'Pajak (10%)',
+                    'name' => 'Pajak (10%)',
                 ];
             }
 
             if ($transaksi->diskon > 0) {
                 $itemDetails[] = [
-                    'id'       => 'DISCOUNT',
-                    'price'    => -(int) $transaksi->diskon,
+                    'id' => 'DISCOUNT',
+                    'price' => -(int) $transaksi->diskon,
                     'quantity' => 1,
-                    'name'     => 'Diskon Member',
+                    'name' => 'Diskon Member',
                 ];
             }
 
@@ -142,7 +142,7 @@ class CheckoutController extends Controller
     protected function createTransaksi(): TransaksiPenjualan
     {
         [$items, $subtotal, $tax, $diskon, $total, $promoId] = $this->calculateTotals();
-        
+
         if ($items->isEmpty() || $total <= 0) {
             throw new \Exception('Keranjang kosong atau total tidak valid.');
         }
@@ -150,11 +150,11 @@ class CheckoutController extends Controller
         $details = session('checkout.details', []);
         $payment = session('checkout.payment', []);
 
-                $transaksi = TransaksiPenjualan::create([
+        $transaksi = TransaksiPenjualan::create([
             'id_user' => Auth::id(),
             'id_promo' => $promoId,
             'tipe_pesanan' => $details['tipe_pesanan'] ?? 'takeaway',
-            'no_meja' => $details['nomor_meja'] ?? null, 
+            'no_meja' => $details['nomor_meja'] ?? null,
             'total_harga' => $subtotal + $tax, // <--- TAMBAHKAN INI (Sebelum diskon)
             'total_bayar' => $total,           // (Setelah diskon)
             'diskon' => $diskon,
@@ -196,50 +196,50 @@ class CheckoutController extends Controller
         // $hashed = hash("sha512", $request->order_id . $request->status_code . $request->gross_amount . $serverKey);
         // if ($hashed == $request->signature_key) {
 
-            $orderIdParts = explode('-', $request->order_id);
-            $id_transaksi = $orderIdParts[1] ?? null;
-            
-            \Log::info('ID Transaksi yang diekstrak: ' . $id_transaksi);
+        $orderIdParts = explode('-', $request->order_id);
+        $id_transaksi = $orderIdParts[1] ?? null;
 
-            if ($id_transaksi) {
-                $transaksi = TransaksiPenjualan::find($id_transaksi);
-                
-                if ($transaksi) {
-                    \Log::info('Status dari Midtrans: ' . $request->transaction_status);
+        \Log::info('ID Transaksi yang diekstrak: ' . $id_transaksi);
 
-                    if ($request->transaction_status == 'capture' || $request->transaction_status == 'settlement') {
-                        $transaksi->update([
-                            'status_pembayaran' => 'terverifikasi',
-                            'status_pesanan'    => 'pending',
-                            'diverifikasi_oleh' => 'System (Midtrans)', 
-                        ]);
+        if ($id_transaksi) {
+            $transaksi = TransaksiPenjualan::find($id_transaksi);
 
-                        $memberPoints = app(\App\Services\MemberPointService::class);
-                        $memberPoints->awardFromTransaksi($transaksi);
-                        
-                        \Log::info('SUKSES: Transaksi #' . $id_transaksi . ' diubah ke COOKING.');
+            if ($transaksi) {
+                \Log::info('Status dari Midtrans: ' . $request->transaction_status);
 
-                    } elseif (in_array($request->transaction_status, ['deny', 'expire', 'cancel'])) {
-                        $transaksi->update([
-                            'status_pembayaran' => 'ditolak',
-                            'status_pesanan'    => 'dibatalkan'
-                        ]);
-                        \Log::info('BATAL: Transaksi #' . $id_transaksi . ' ditolak.');
-                    } else {
-                        \Log::info('PENDING: Status tidak memicu update.');
-                    }
+                if ($request->transaction_status == 'capture' || $request->transaction_status == 'settlement') {
+                    $transaksi->update([
+                        'status_pembayaran' => 'terverifikasi',
+                        'status_pesanan' => 'pending',
+                        'diverifikasi_oleh' => 'System (Midtrans)',
+                    ]);
+
+                    $memberPoints = app(\App\Services\MemberPointService::class);
+                    $memberPoints->awardFromTransaksi($transaksi);
+
+                    \Log::info('SUKSES: Transaksi #' . $id_transaksi . ' diubah ke COOKING.');
+
+                } elseif (in_array($request->transaction_status, ['deny', 'expire', 'cancel'])) {
+                    $transaksi->update([
+                        'status_pembayaran' => 'ditolak',
+                        'status_pesanan' => 'dibatalkan'
+                    ]);
+                    \Log::info('BATAL: Transaksi #' . $id_transaksi . ' ditolak.');
                 } else {
-                    \Log::error('GAGAL: Transaksi dengan ID ' . $id_transaksi . ' TIDAK DITEMUKAN di database.');
+                    \Log::info('PENDING: Status tidak memicu update.');
                 }
             } else {
-                \Log::error('GAGAL: Format Order ID tidak dikenali -> ' . $request->order_id);
+                \Log::error('GAGAL: Transaksi dengan ID ' . $id_transaksi . ' TIDAK DITEMUKAN di database.');
             }
-            
+        } else {
+            \Log::error('GAGAL: Format Order ID tidak dikenali -> ' . $request->order_id);
+        }
+
         // } else {
         //     \Log::error('GAGAL: SIGNATURE KEY TIDAK COCOK! Cek Server Key di .env');
         // }
         // =====================================================================
-        
+
         return response()->json(['message' => 'Callback received']);
     }
 
@@ -250,7 +250,8 @@ class CheckoutController extends Controller
 
         $items = collect($cart)->map(function ($qty, $menuId) use ($menus) {
             $menu = $menus->get($menuId);
-            if (!$menu) return null;
+            if (!$menu)
+                return null;
             return ['menu' => $menu, 'qty' => $qty];
         })->filter()->values();
 
@@ -288,10 +289,10 @@ class CheckoutController extends Controller
         }
 
         $total = max(0, $subtotal + $tax - $diskon);
-        
+
         return [$items, $subtotal, $tax, $diskon, $total, $promoId];
     }
-    
+
     protected function ensureCartNotEmpty(): void
     {
         if (empty(session('cart', []))) {

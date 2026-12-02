@@ -4,7 +4,6 @@
 
         {{-- TOP BAR: Tombol Kembali & Ganti Bahasa --}}
         <div class="flex items-center justify-between mb-8">
-            {{-- TOMBOL KEMBALI KE BERANDA (TAILWIND) --}}
             <a href="{{ route('menu.index') }}" 
                class="flex items-center gap-1.5 text-sm font-medium text-sultaf-muted hover:text-sultaf-maroon transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
@@ -13,7 +12,6 @@
                 {{ __('Back to Home') }}
             </a>
 
-            {{-- Ganti Bahasa --}}
             @include('components.lang-switch')
         </div>
 
@@ -76,34 +74,45 @@
                     </form>
                 @else
                     {{-- ===== REGISTER FORM ===== --}}
-                    <form method="POST" action="{{ route('register.store') }}" class="space-y-5">
+                    <form method="POST" action="{{ route('register.store') }}" class="space-y-4" id="registerForm">
                         @csrf
+                        
                         <div>
                             <label class="block text-sm font-semibold text-sultaf-ink mb-1.5">{{ __('Full Name') }}</label>
-                            <input type="text" name="name" value="{{ old('name') }}" required autofocus class="input-field">
+                            <input type="text" name="name" id="reg_name" value="{{ old('name') }}" required autofocus 
+                                   class="w-full border border-sultaf-border rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-sultaf-maroon transition-colors">
+                            <p id="error-reg_name" class="text-red-500 text-xs mt-1 hidden"></p>
                         </div>
 
                         <div>
                             <label class="block text-sm font-semibold text-sultaf-ink mb-1.5">{{ __('Username / Email') }}</label>
-                            <input type="text" name="username" value="{{ old('username') }}" required class="input-field">
+                            <input type="text" name="username" id="reg_username" value="{{ old('username') }}" required 
+                                   class="w-full border border-sultaf-border rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-sultaf-maroon transition-colors">
+                            <p id="error-reg_username" class="text-red-500 text-xs mt-1 hidden"></p>
                         </div>
 
                         <div>
                             <label class="block text-sm font-semibold text-sultaf-ink mb-1.5">{{ __('Phone Number') }}</label>
-                            <input type="text" name="phone" value="{{ old('phone') }}" placeholder="+62 812 3456 789" class="input-field">
+                            <input type="text" name="phone" id="reg_phone" value="{{ old('phone') }}" placeholder="08123456789" 
+                                   class="w-full border border-sultaf-border rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-sultaf-maroon transition-colors">
+                            <p id="error-reg_phone" class="text-red-500 text-xs mt-1 hidden"></p>
                         </div>
 
                         <div>
                             <label class="block text-sm font-semibold text-sultaf-ink mb-1.5">{{ __('Password') }}</label>
-                            <input type="password" name="password" required class="input-field">
+                            <input type="password" name="password" id="reg_password" required 
+                                   class="w-full border border-sultaf-border rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-sultaf-maroon transition-colors">
+                            <p id="error-reg_password" class="text-red-500 text-xs mt-1 hidden"></p>
                         </div>
 
                         <div>
                             <label class="block text-sm font-semibold text-sultaf-ink mb-1.5">{{ __('Confirm Password') }}</label>
-                            <input type="password" name="password_confirmation" required class="input-field">
+                            <input type="password" name="password_confirmation" id="reg_password_confirmation" required 
+                                   class="w-full border border-sultaf-border rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:border-sultaf-maroon transition-colors">
+                            <p id="error-reg_password_confirmation" class="text-red-500 text-xs mt-1 hidden"></p>
                         </div>
 
-                        <button type="submit" class="btn-primary">{{ __('Create Account') }}</button>
+                        <button type="submit" id="btnRegister" class="btn-primary mt-2 w-full">{{ __('Create Account') }}</button>
                     </form>
                 @endif
 
@@ -133,4 +142,133 @@
             <a href="#" class="underline">{{ __('Terms of Service') }}</a> & <a href="#" class="underline">{{ __('Privacy Policy') }}</a>
         </p>
     </div>
+
+    {{-- ===================== SCRIPT VALIDASI REGISTER ===================== --}}
+    @if ($tab === 'register')
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const form = document.getElementById('registerForm');
+            const inputName = document.getElementById('reg_name');
+            const inputUsername = document.getElementById('reg_username');
+            const inputPhone = document.getElementById('reg_phone');
+            const inputPassword = document.getElementById('reg_password');
+            const inputPassConfirm = document.getElementById('reg_password_confirmation');
+            
+            const errorName = document.getElementById('error-reg_name');
+            const errorUsername = document.getElementById('error-reg_username');
+            const errorPhone = document.getElementById('error-reg_phone');
+            const errorPassword = document.getElementById('error-reg_password');
+            const errorPassConfirm = document.getElementById('error-reg_password_confirmation');
+
+            let isValid = {
+                name: false,
+                username: false,
+                phone: true, // Default true jika kosong (opsional)
+                password: false,
+                confirm: false
+            };
+
+            // Fungsi Helper untuk menampilkan/menyembunyikan error
+            function setError(element, errorElement, message) {
+                if (message) {
+                    errorElement.textContent = message;
+                    errorElement.classList.remove('hidden');
+                    element.classList.add('border-red-500', 'focus:border-red-500');
+                    element.classList.remove('border-sultaf-border');
+                } else {
+                    errorElement.classList.add('hidden');
+                    element.classList.remove('border-red-500', 'focus:border-red-500');
+                    element.classList.add('border-sultaf-border');
+                }
+            }
+
+            // 1. Validasi Nama (Minimal 3 karakter)
+            inputName.addEventListener('input', function() {
+                if (this.value.length > 0 && this.value.length < 3) {
+                    setError(this, errorName, 'Nama minimal 3 karakter.');
+                    isValid.name = false;
+                } else if (this.value.length === 0) {
+                    setError(this, errorName, 'Nama wajib diisi.');
+                    isValid.name = false;
+                } else {
+                    setError(this, errorName, '');
+                    isValid.name = true;
+                }
+            });
+
+            // 2. Validasi Username/Email (Wajib diisi)
+            inputUsername.addEventListener('input', function() {
+                if (this.value.length === 0) {
+                    setError(this, errorUsername, 'Username wajib diisi.');
+                    isValid.username = false;
+                } else {
+                    setError(this, errorUsername, '');
+                    isValid.username = true;
+                }
+            });
+
+            // 3. Validasi No HP (Hanya Angka, 11-13 digit)
+            inputPhone.addEventListener('input', function() {
+                // Hapus karakter selain angka secara paksa
+                this.value = this.value.replace(/[^0-9]/g, '');
+                
+                const regexPhone = /^[0-9]{11,13}$/;
+                if (this.value.length > 0 && !regexPhone.test(this.value)) {
+                    setError(this, errorPhone, 'Nomor HP harus berupa angka dan berjumlah 11-13 digit.');
+                    isValid.phone = false;
+                } else {
+                    setError(this, errorPhone, '');
+                    isValid.phone = true; // Valid jika kosong (nullable) atau sesuai format
+                }
+            });
+
+            // 4. Validasi Password (Minimal 8 karakter)
+            inputPassword.addEventListener('input', function() {
+                if (this.value.length > 0 && this.value.length < 8) {
+                    setError(this, errorPassword, 'Password minimal 8 karakter.');
+                    isValid.password = false;
+                } else if (this.value.length === 0) {
+                    setError(this, errorPassword, 'Password wajib diisi.');
+                    isValid.password = false;
+                } else {
+                    setError(this, errorPassword, '');
+                    isValid.password = true;
+                }
+                // Cek ulang konfirmasi jika password berubah
+                if(inputPassConfirm.value) inputPassConfirm.dispatchEvent(new Event('input'));
+            });
+
+            // 5. Validasi Konfirmasi Password
+            inputPassConfirm.addEventListener('input', function() {
+                if (this.value !== inputPassword.value) {
+                    setError(this, errorPassConfirm, 'Konfirmasi password tidak cocok.');
+                    isValid.confirm = false;
+                } else if (this.value.length === 0) {
+                    setError(this, errorPassConfirm, 'Konfirmasi password wajib diisi.');
+                    isValid.confirm = false;
+                } else {
+                    setError(this, errorPassConfirm, '');
+                    isValid.confirm = true;
+                }
+            });
+
+            // Pengecekan terakhir sebelum form disubmit
+            form.addEventListener('submit', function(e) {
+                // Paksa jalankan validasi untuk semua field yang mungkin belum disentuh
+                inputName.dispatchEvent(new Event('input'));
+                inputUsername.dispatchEvent(new Event('input'));
+                inputPhone.dispatchEvent(new Event('input'));
+                inputPassword.dispatchEvent(new Event('input'));
+                inputPassConfirm.dispatchEvent(new Event('input'));
+
+                // Jika ada yang tidak valid, cegah submit
+                if (!isValid.name || !isValid.username || !isValid.phone || !isValid.password || !isValid.confirm) {
+                    e.preventDefault();
+                    alert('Harap perbaiki isian formulir yang berwarna merah sebelum mendaftar.');
+                }
+            });
+        });
+    </script>
+    @endif
+
 </x-layouts.guest>
