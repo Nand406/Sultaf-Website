@@ -86,6 +86,9 @@
                         <div class="flex justify-between text-sm text-sultaf-muted">
                             <span>{{ __('Tax (10%)') }}</span><span>Rp {{ number_format($tax, 0, ',', '.') }}</span>
                         </div>
+                        <div class="flex justify-between text-sm {{ ($diskon ?? 0) > 0 ? 'text-sultaf-success font-semibold' : 'text-sultaf-muted' }}">
+                            <span>{{ __('Potongan Harga') }}</span><span>-Rp {{ number_format($diskon ?? 0, 0, ',', '.') }}</span>
+                        </div>
                         <div class="border-t border-dashed border-sultaf-border pt-3 flex justify-between items-center">
                             <span class="font-serif text-lg text-sultaf-ink">{{ __('Total') }}</span>
                             <span class="font-serif text-2xl font-bold text-sultaf-maroon">Rp {{ number_format($total, 0, ',', '.') }}</span>

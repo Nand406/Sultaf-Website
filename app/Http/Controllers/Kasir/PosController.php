@@ -7,7 +7,6 @@ use App\Models\Menu;
 use App\Models\DetailTransaksi;
 use App\Models\TransaksiPenjualan;
 use App\Models\User;
-use App\Models\Promo;
 use App\Services\MemberPointService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -106,27 +105,9 @@ class PosController extends Controller
             return response()->json(['diskon' => 0, 'total_poin' => 0, 'promo' => null]);
         }
 
-        // Hitung total poin real-time
-        $totalPoin = TransaksiPenjualan::where('id_user', $user->id_user)
-            ->whereIn('status_pembayaran', ['terverifikasi', 'lunas'])
-            ->get()
-            ->sum(function ($trx) {
-                return floor($trx->total_bayar / 1000);
-            });
-
-        // ================= TAMBAHAN: Cek Promo yang sudah dipakai =================
-        $usedPromoIds = TransaksiPenjualan::where('id_user', $user->id_user)
-            ->whereNotNull('id_promo')
-            ->pluck('id_promo')
-            ->unique()
-            ->toArray();
-
-        // Cari promo tertinggi yang tercapai DAN BELUM DIPAKAI
-        $promo = Promo::where('minimal_poin', '<=', $totalPoin)
-            ->whereNotIn('id_promo', $usedPromoIds) // <--- TAMBAHKAN INI
-            ->orderByDesc('minimal_poin')
-            ->first();
-        // =========================================================================
+        $eligibility = $this->memberPoints->getPromoEligibility($user->id_user);
+        $totalPoin = $eligibility['totalPoin'];
+        $promo = $eligibility['activePromo'];
 
         return response()->json([
             'diskon' => $promo ? $promo->potongan_harga : 0,
@@ -172,26 +153,8 @@ class PosController extends Controller
             
             if ($user) {
                 $userId = $user->id_user;
-                
-                $totalPoin = TransaksiPenjualan::where('id_user', $user->id_user)
-                    ->whereIn('status_pembayaran', ['terverifikasi', 'lunas'])
-                    ->get()
-                    ->sum(fn($trx) => floor($trx->total_bayar / 1000));
+                $promo = $this->memberPoints->getPromoEligibility($user->id_user)['activePromo'];
 
-                // ================= TAMBAHAN: Cek Promo yang sudah dipakai =================
-                $usedPromoIds = TransaksiPenjualan::where('id_user', $user->id_user)
-                    ->whereNotNull('id_promo')
-                    ->pluck('id_promo')
-                    ->unique()
-                    ->toArray();
-
-                // Cari promo baru (belum dipakai)
-                $promo = Promo::where('minimal_poin', '<=', $totalPoin)
-                    ->whereNotIn('id_promo', $usedPromoIds) // <--- TAMBAHKAN INI
-                    ->orderByDesc('minimal_poin')
-                    ->first();
-                // =========================================================================
-                    
                 if ($promo) {
                     $diskon = $promo->potongan_harga;
                     $promoId = $promo->id_promo;

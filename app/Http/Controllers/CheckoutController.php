@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Promo;
 use App\Models\Menu;
 use App\Models\DetailTransaksi;
 use App\Models\TransaksiPenjualan;
+use App\Services\MemberPointService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +16,10 @@ use Midtrans\Snap;
 
 class CheckoutController extends Controller
 {
+    public function __construct(protected MemberPointService $memberPoints)
+    {
+    }
+
     public function details(): View
     {
         $this->ensureCartNotEmpty();
@@ -49,7 +53,7 @@ class CheckoutController extends Controller
         $this->ensureCartNotEmpty();
 
         $validated = $request->validate([
-            'metode_pembayaran' => ['required', 'in:qris,cash'],
+            'metode_pembayaran' => ['required', 'in:non_tunai,cash'],
             'nama_pelanggan' => ['required', 'string', 'max:255'],
             'no_telepon' => ['required', 'numeric', 'digits_between:11,13'],
         ]);
@@ -208,14 +212,17 @@ class CheckoutController extends Controller
                 \Log::info('Status dari Midtrans: ' . $request->transaction_status);
 
                 if ($request->transaction_status == 'capture' || $request->transaction_status == 'settlement') {
+                    $wasVerified = in_array($transaksi->status_pembayaran, MemberPointService::VERIFIED_PAYMENT_STATUSES, true);
+
                     $transaksi->update([
                         'status_pembayaran' => 'terverifikasi',
-                        'status_pesanan' => 'pending',
+                        'status_pesanan' => $wasVerified ? $transaksi->status_pesanan : 'pending',
                         'diverifikasi_oleh' => 'System (Midtrans)',
                     ]);
 
-                    $memberPoints = app(\App\Services\MemberPointService::class);
-                    $memberPoints->awardFromTransaksi($transaksi);
+                    if (! $wasVerified) {
+                        $this->memberPoints->awardFromTransaksi($transaksi);
+                    }
 
                     \Log::info('SUKSES: Transaksi #' . $id_transaksi . ' diubah ke COOKING.');
 
@@ -262,25 +269,7 @@ class CheckoutController extends Controller
         $promoId = null;
 
         if (Auth::check()) {
-            $user = Auth::user();
-
-            $totalPoin = \App\Models\TransaksiPenjualan::where('id_user', $user->id_user)
-                ->whereIn('status_pembayaran', ['terverifikasi', 'lunas'])
-                ->get()
-                ->sum(function ($trx) {
-                    return floor($trx->total_bayar / 1000);
-                });
-
-            $usedPromoIds = \App\Models\TransaksiPenjualan::where('id_user', $user->id_user)
-                ->whereNotNull('id_promo')
-                ->pluck('id_promo')
-                ->unique()
-                ->toArray();
-
-            $promo = Promo::where('minimal_poin', '<=', $totalPoin)
-                ->whereNotIn('id_promo', $usedPromoIds)
-                ->orderByDesc('minimal_poin')
-                ->first();
+            $promo = $this->memberPoints->getPromoEligibility(Auth::id())['activePromo'];
 
             if ($promo) {
                 $diskon = $promo->potongan_harga;

@@ -3,12 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\Menu;
+use App\Services\MemberPointService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class CartController extends Controller
 {
+    public function __construct(protected MemberPointService $memberPoints)
+    {
+    }
     // 1. DIUBAH: Menambahkan Menu $menu untuk menangkap ID dari URL
     public function add(Request $request, Menu $menu): RedirectResponse
     {
@@ -53,10 +58,20 @@ class CartController extends Controller
             }
         }
 
-        $tax = $subtotal * 0.10;
-        $total = $subtotal + $tax;
+        $tax = round($subtotal * 0.10);
+        $diskon = 0;
 
-        return view('checkout.review', compact('items', 'subtotal', 'tax', 'total'));
+        if (Auth::check()) {
+            $promo = $this->memberPoints->getPromoEligibility(Auth::id())['activePromo'];
+
+            if ($promo) {
+                $diskon = $promo->potongan_harga;
+            }
+        }
+
+        $total = max(0, $subtotal + $tax - $diskon);
+
+        return view('checkout.review', compact('items', 'subtotal', 'tax', 'diskon', 'total'));
     }
 
     // 2. DIUBAH: $menu->id menjadi $menu->id_menu
