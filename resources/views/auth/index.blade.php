@@ -17,12 +17,7 @@
 
         {{-- Brand --}}
         <div class="flex flex-col items-center mb-8">
-            <div class="w-16 h-16 rounded-2xl bg-sultaf-maroon flex items-center justify-center shadow-sm">
-                <svg viewBox="0 0 24 24" class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-                    <path d="M5 3v6a2 2 0 0 0 2 2v10M5 3v6M9 3v6M7 11V3"/>
-                    <path d="M19 3c-2.5 1-3.5 4-2 7l1 2-3 9M19 3l-3 9"/>
-                </svg>
-            </div>
+            <img src="{{ asset('assets/sultaf_logo.jpg') }}" alt="Sultaf Logo" class="w-16 h-16 rounded-2xl object-cover shadow-sm">
             <h1 class="mt-4 text-3xl font-serif font-semibold text-sultaf-maroon">Sultaf</h1>
             <p class="mt-1 text-sm text-sultaf-muted">{{ __('Indonesian Gastronomy') }} <em class="italic">{{ __('Refined') }}</em></p>
         </div>
@@ -45,6 +40,12 @@
             </div>
 
             <div class="p-6">
+                @if (session('error'))
+                    <div class="mb-4 bg-sultaf-danger-soft border border-sultaf-danger/20 text-sultaf-danger text-sm rounded-xl px-4 py-3">
+                        {{ session('error') }}
+                    </div>
+                @endif
+
                 @if ($errors->any())
                     <div class="mb-4 text-sm text-red-600 space-y-1">
                         @foreach ($errors->all() as $error)
@@ -270,5 +271,13 @@
         });
     </script>
     @endif
+
+    <script>
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                window.location.reload();
+            }
+        });
+    </script>
 
 </x-layouts.guest>

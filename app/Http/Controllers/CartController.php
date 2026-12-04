@@ -62,7 +62,7 @@ class CartController extends Controller
         $diskon = 0;
 
         if (Auth::check()) {
-            $promo = $this->memberPoints->getPromoEligibility(Auth::id())['activePromo'];
+            $promo = $this->memberPoints->getPromoEligibility((int) Auth::id())['activePromo'];
 
             if ($promo) {
                 $diskon = $promo->potongan_harga;

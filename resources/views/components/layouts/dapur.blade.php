@@ -13,12 +13,7 @@
     <aside class="w-64 shrink-0 bg-sultaf-maroon-dark bg-sultaf-pattern-dark flex flex-col min-h-screen sticky top-0 text-white">
         <div class="px-6 py-6 border-b border-white/10">
             <div class="flex items-center gap-2.5 mb-1">
-                <div class="w-8 h-8 rounded-lg bg-sultaf-gold flex items-center justify-center">
-                    <svg viewBox="0 0 24 24" class="w-4 h-4 text-sultaf-maroon-dark" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                        <path d="M5 3v6a2 2 0 0 0 2 2v10M5 3v6M9 3v6M7 11V3"/>
-                        <path d="M19 3c-2.5 1-3.5 4-2 7l1 2-3 9M19 3l-3 9"/>
-                    </svg>
-                </div>
+                <img src="{{ asset('assets/sultaf_logo.jpg') }}" alt="Sultaf Logo" class="w-8 h-8 rounded-lg object-cover">
                 <span class="font-serif text-lg font-bold text-white">Sultaf</span>
             </div>
             <p class="text-[11px] text-sultaf-gold-light font-medium uppercase tracking-widest">{{ __('Kitchen Panel') }}</p>

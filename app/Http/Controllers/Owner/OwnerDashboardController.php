@@ -15,7 +15,11 @@ class OwnerDashboardController extends Controller
         $yesterday = Carbon::yesterday();
 
         /* ==================== REVENUE ==================== */
-        $revenueToday = $this->verifiedQuery()->whereDate('created_at', $today)->sum('total_bayar');
+        $todayTransactions = $this->verifiedQuery()
+            ->whereDate('created_at', $today)
+            ->get(['created_at', 'total_bayar']);
+
+        $revenueToday = $todayTransactions->sum('total_bayar');
         $revenueYesterday = $this->verifiedQuery()->whereDate('created_at', $yesterday)->sum('total_bayar');
 
         $revenueGrowth = $revenueYesterday > 0
@@ -23,7 +27,7 @@ class OwnerDashboardController extends Controller
             : ($revenueToday > 0 ? 100 : 0);
 
         /* ==================== ORDERS ==================== */
-        $totalOrdersToday = $this->verifiedQuery()->whereDate('created_at', $today)->count();
+        $totalOrdersToday = $todayTransactions->count();
         $totalOrdersYesterday = $this->verifiedQuery()->whereDate('created_at', $yesterday)->count();
 
         $ordersGrowth = $totalOrdersYesterday > 0
@@ -37,15 +41,17 @@ class OwnerDashboardController extends Controller
         $profitToday = $revenueToday;
         $customersServed = $totalOrdersToday;
 
-        $peakHour = $this->verifiedQuery()
-            ->whereDate('created_at', $today)
-            ->selectRaw('HOUR(created_at) as hour, COUNT(*) as total')
-            ->groupBy('hour')
-            ->orderByDesc('total')
+        $groupedByHour = $todayTransactions
+            ->filter(fn ($trx) => $trx->created_at !== null)
+            ->groupBy(fn ($trx) => $trx->created_at->hour);
+
+        $peakHour = $groupedByHour
+            ->map(fn ($group, $hour) => ['hour' => $hour, 'total' => $group->count()])
+            ->sortByDesc('total')
             ->first();
 
         $peakHourLabel = $peakHour
-            ? str_pad($peakHour->hour, 2, '0', STR_PAD_LEFT) . ':00'
+            ? str_pad((string) $peakHour['hour'], 2, '0', STR_PAD_LEFT) . ':00'
             : '-';
 
         /* ==================== WEEKLY GROWTH ==================== */
@@ -85,25 +91,18 @@ class OwnerDashboardController extends Controller
             ->first();
 
         /* ==================== REVENUE BY HOUR (CHART) ==================== */
-        $revenueByHourRaw = $this->verifiedQuery()
-            ->whereDate('created_at', $today)
-            ->selectRaw('HOUR(created_at) as hour, SUM(total_bayar) as total')
-            ->groupBy('hour')
-            ->orderBy('hour')
-            ->get()
-            ->keyBy('hour');
-
         $revenueByHour = collect();
         $profitByHour = collect();
-        
-        // DIUBAH: Looping dari jam 00:00 sampai 23:00 agar semua transaksi masuk
+
+        // Looping dari jam 00:00 sampai 23:00 agar semua transaksi masuk (kompatibel PostgreSQL/MySQL/SQLite)
         for ($h = 0; $h <= 23; $h++) {
+            $hourTotal = (float) ($groupedByHour->get($h)?->sum('total_bayar') ?? 0);
             $revenueByHour->push([
-                'label' => str_pad($h, 2, '0', STR_PAD_LEFT) . ':00',
-                'value' => (float) ($revenueByHourRaw->get($h)->total ?? 0),
+                'label' => str_pad((string) $h, 2, '0', STR_PAD_LEFT) . ':00',
+                'value' => $hourTotal,
             ]);
             $profitByHour->push([
-                'value' => (float) ($revenueByHourRaw->get($h)->total ?? 0),
+                'value' => $hourTotal,
             ]);
         }
 

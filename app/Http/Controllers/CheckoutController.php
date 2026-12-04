@@ -6,18 +6,19 @@ use App\Models\Menu;
 use App\Models\DetailTransaksi;
 use App\Models\TransaksiPenjualan;
 use App\Services\MemberPointService;
+use App\Services\MidtransService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Illuminate\Http\JsonResponse;
-use Midtrans\Config;
-use Midtrans\Snap;
 
 class CheckoutController extends Controller
 {
-    public function __construct(protected MemberPointService $memberPoints)
-    {
+    public function __construct(
+        protected MemberPointService $memberPoints,
+        protected MidtransService $midtrans
+    ) {
     }
 
     public function details(): View
@@ -68,68 +69,15 @@ class CheckoutController extends Controller
 
         // Jika metode pembayaran QRIS, generate token Midtrans
         if ($validated['metode_pembayaran'] === 'non_tunai') {
-            Config::$serverKey = config('midtrans.server_key');
-            Config::$isProduction = filter_var(config('midtrans.is_production'), FILTER_VALIDATE_BOOLEAN);
-            Config::$isSanitized = filter_var(config('midtrans.is_sanitized'), FILTER_VALIDATE_BOOLEAN);
-            Config::$is3ds = filter_var(config('midtrans.is_3ds'), FILTER_VALIDATE_BOOLEAN);
-
-            Config::$curlOptions = [
-                CURLOPT_SSL_VERIFYPEER => false,
-                CURLOPT_SSL_VERIFYHOST => false,
-                CURLOPT_HTTPHEADER => [],
-            ];
-
-            $transaksi->load('detail_transaksi.menu');
-            $itemDetails = [];
-
-            foreach ($transaksi->detail_transaksi as $detail) {
-                $itemDetails[] = [
-                    'id' => (string) $detail->id_menu,
-                    'price' => (int) $detail->harga_satuan,
-                    'quantity' => (int) $detail->jumlah,
-                    'name' => $detail->menu->nama_menu,
-                ];
-            }
-
-            $subtotal = $transaksi->detail_transaksi->sum('subtotal');
-            $tax = $transaksi->total_bayar - $subtotal + $transaksi->diskon;
-
-            if ($tax > 0) {
-                $itemDetails[] = [
-                    'id' => 'TAX',
-                    'price' => (int) $tax,
-                    'quantity' => 1,
-                    'name' => 'Pajak (10%)',
-                ];
-            }
-
-            if ($transaksi->diskon > 0) {
-                $itemDetails[] = [
-                    'id' => 'DISCOUNT',
-                    'price' => -(int) $transaksi->diskon,
-                    'quantity' => 1,
-                    'name' => 'Diskon Member',
-                ];
-            }
-
-            $params = [
-                'transaction_details' => [
-                    'order_id' => 'SLT-' . $transaksi->id_transaksi . '-' . time(),
-                    'gross_amount' => (int) $transaksi->total_bayar,
-                ],
-                'customer_details' => [
-                    'first_name' => $validated['nama_pelanggan'],
-                    'phone' => $validated['no_telepon'],
-                ],
-                'item_details' => $itemDetails,
-            ];
-
             try {
-                $snapToken = Snap::getSnapToken($params);
-                $transaksi->update(['snap_token' => $snapToken]);
+                $snap = $this->midtrans->createSnapToken(
+                    $transaksi,
+                    $validated['nama_pelanggan'],
+                    $validated['no_telepon']
+                );
 
                 return response()->json([
-                    'snap_token' => $snapToken,
+                    'snap_token' => $snap['snap_token'],
                     'redirect_url' => route('checkout.finish', $transaksi->id_transaksi)
                 ]);
             } catch (\Exception $e) {
@@ -212,19 +160,9 @@ class CheckoutController extends Controller
                 \Log::info('Status dari Midtrans: ' . $request->transaction_status);
 
                 if ($request->transaction_status == 'capture' || $request->transaction_status == 'settlement') {
-                    $wasVerified = in_array($transaksi->status_pembayaran, MemberPointService::VERIFIED_PAYMENT_STATUSES, true);
+                    $this->midtrans->markTransaksiVerified($transaksi, 'System (Midtrans)');
 
-                    $transaksi->update([
-                        'status_pembayaran' => 'terverifikasi',
-                        'status_pesanan' => $wasVerified ? $transaksi->status_pesanan : 'pending',
-                        'diverifikasi_oleh' => 'System (Midtrans)',
-                    ]);
-
-                    if (! $wasVerified) {
-                        $this->memberPoints->awardFromTransaksi($transaksi);
-                    }
-
-                    \Log::info('SUKSES: Transaksi #' . $id_transaksi . ' diubah ke COOKING.');
+                    \Log::info('SUKSES: Transaksi #' . $id_transaksi . ' terverifikasi dan masuk pending.');
 
                 } elseif (in_array($request->transaction_status, ['deny', 'expire', 'cancel'])) {
                     $transaksi->update([
@@ -269,7 +207,7 @@ class CheckoutController extends Controller
         $promoId = null;
 
         if (Auth::check()) {
-            $promo = $this->memberPoints->getPromoEligibility(Auth::id())['activePromo'];
+            $promo = $this->memberPoints->getPromoEligibility((int) Auth::id())['activePromo'];
 
             if ($promo) {
                 $diskon = $promo->potongan_harga;

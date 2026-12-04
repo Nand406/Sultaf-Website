@@ -1,5 +1,10 @@
 <x-layouts.kasir title="POS - Kasir Sultaf" pageTitle="Pesanan Offline">
 
+    {{-- Midtrans Snap JS --}}
+    <script type="text/javascript"
+            src="{{ filter_var(config('midtrans.is_production'), FILTER_VALIDATE_BOOLEAN) ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js' }}"
+            data-client-key="{{ config('midtrans.client_key') }}"></script>
+
     <div class="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 -m-8 h-[calc(100vh-89px)]">
 
         {{-- ===== KIRI: Daftar Menu ===== --}}
@@ -197,11 +202,7 @@
                                 </div>
                             </label>
                             <label class="cursor-pointer">
-<<<<<<< HEAD
                                 <input type="radio" name="metode_pembayaran" value="non_tunai" class="peer hidden" onchange="togglePaymentMethod('qris')">
-=======
-                                <input type="radio" name="metode_pembayaran" value="qris" class="peer hidden" onchange="togglePaymentMethod('qris')">
->>>>>>> Huzaifa-branch
                                 <div class="text-center text-xs font-semibold py-2 rounded-lg border border-sultaf-border text-sultaf-ink
                                             peer-checked:bg-sultaf-maroon peer-checked:text-white peer-checked:border-sultaf-maroon transition-colors">
                                     📱 Non Tunai
@@ -226,14 +227,17 @@
                         {{-- SECTION QRIS --}}
                         <div id="qrisSection" class="hidden space-y-3">
                             <div class="bg-sultaf-cream rounded-lg p-3 text-center">
-                                <p class="text-[11px] text-sultaf-muted uppercase">Total Tagihan (QRIS)</p>
+                                <p class="text-[11px] text-sultaf-muted uppercase">Total Tagihan (QRIS Midtrans)</p>
                                 {{-- ID="qrisTotalAmount" ditambahkan agar bisa diubah JS --}}
                                 <p class="font-serif text-lg font-bold text-sultaf-maroon" id="qrisTotalAmount">Rp {{ number_format($total, 0, ',', '.') }}</p>
+                                <p class="text-[11px] text-sultaf-muted mt-1">Klik tombol di bawah untuk membuka halaman QRIS Midtrans.</p>
                             </div>
                         </div>
                     </div>
 
-                    <button type="submit"
+                    <div id="posErrorBox" class="hidden bg-sultaf-danger-soft border border-sultaf-danger/20 text-sultaf-danger text-xs rounded-lg px-3 py-2.5"></div>
+
+                    <button type="submit" id="posSubmitButton"
                             class="w-full bg-sultaf-maroon hover:bg-sultaf-maroon-dark text-white font-semibold rounded-xl py-3.5 transition-colors mt-4">
                         Process Payment
                     </button>
@@ -248,13 +252,20 @@
         function togglePaymentMethod(method) {
             const cashSection = document.getElementById('cashSection');
             const qrisSection = document.getElementById('qrisSection');
+            const submitButton = document.getElementById('posSubmitButton');
 
             if (method === 'cash') {
                 cashSection.classList.remove('hidden');
                 qrisSection.classList.add('hidden');
+                if (submitButton && !submitButton.disabled) {
+                    submitButton.innerText = 'Process Payment';
+                }
             } else {
                 cashSection.classList.add('hidden');
                 qrisSection.classList.remove('hidden');
+                if (submitButton && !submitButton.disabled) {
+                    submitButton.innerText = 'Bayar via Midtrans QRIS';
+                }
             }
         }
 
@@ -377,6 +388,134 @@
                 memberInfo.classList.remove('text-sultaf-success', 'text-sultaf-ink', 'font-semibold');
                 memberInfo.classList.add('text-sultaf-muted');
                 updateKembalian();
+            }
+
+            // 3. LOGIKA SUBMIT CHECKOUT & MIDTRANS SNAP QRIS
+            const checkoutForm = document.getElementById('checkoutForm');
+            const submitButton = document.getElementById('posSubmitButton');
+            const posErrorBox = document.getElementById('posErrorBox');
+            const csrfToken = '{{ csrf_token() }}';
+
+            function showPosError(message) {
+                if (!posErrorBox) return;
+                posErrorBox.innerText = message;
+                posErrorBox.classList.remove('hidden');
+            }
+
+            function clearPosError() {
+                if (!posErrorBox) return;
+                posErrorBox.innerText = '';
+                posErrorBox.classList.add('hidden');
+            }
+
+            function setPosLoading(loading) {
+                if (!submitButton) return;
+                const selectedMethod = document.querySelector('input[name="metode_pembayaran"]:checked')?.value || 'cash';
+                submitButton.disabled = loading;
+                if (loading) {
+                    submitButton.innerText = 'Memproses...';
+                } else {
+                    submitButton.innerText = selectedMethod === 'cash' ? 'Process Payment' : 'Bayar via Midtrans QRIS';
+                }
+            }
+
+            function cancelPendingPos(cancelUrl) {
+                if (!cancelUrl) return Promise.resolve();
+                return fetch(cancelUrl, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json'
+                    }
+                }).catch(() => {});
+            }
+
+            if (checkoutForm) {
+                checkoutForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    clearPosError();
+                    setPosLoading(true);
+
+                    const formData = new FormData(checkoutForm);
+
+                    fetch(checkoutForm.action, {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'X-CSRF-TOKEN': csrfToken,
+                            'Accept': 'application/json'
+                        }
+                    })
+                    .then(async response => {
+                        const data = await response.json().catch(() => ({}));
+                        if (!response.ok) {
+                            throw data;
+                        }
+                        return data;
+                    })
+                    .then(data => {
+                        if (data.snap_token) {
+                            if (typeof window.snap === 'undefined') {
+                                cancelPendingPos(data.cancel_url);
+                                throw { error: 'Midtrans Snap gagal dimuat. Pastikan koneksi internet aktif dan refresh halaman.' };
+                            }
+
+                            window.snap.pay(data.snap_token, {
+                                onSuccess: function(result) {
+                                    fetch(data.verify_url, {
+                                        method: 'POST',
+                                        headers: {
+                                            'Content-Type': 'application/json',
+                                            'X-CSRF-TOKEN': csrfToken,
+                                            'Accept': 'application/json'
+                                        },
+                                        body: JSON.stringify({
+                                            order_id: result.order_id || data.order_id
+                                        })
+                                    })
+                                    .then(async res => {
+                                        const verifyData = await res.json().catch(() => ({}));
+                                        if (!res.ok) throw verifyData;
+                                        window.location.href = verifyData.redirect_url || data.redirect_url;
+                                    })
+                                    .catch(err => {
+                                        showPosError(err.message || err.error || 'Pembayaran berhasil, namun verifikasi status gagal.');
+                                        setPosLoading(false);
+                                    });
+                                },
+                                onPending: function() {
+                                    showPosError('Menunggu pembayaran QRIS diselesaikan.');
+                                    setPosLoading(false);
+                                },
+                                onError: function() {
+                                    cancelPendingPos(data.cancel_url).finally(() => {
+                                        showPosError('Pembayaran QRIS gagal. Silakan coba lagi.');
+                                        setPosLoading(false);
+                                    });
+                                },
+                                onClose: function() {
+                                    cancelPendingPos(data.cancel_url).finally(() => {
+                                        setPosLoading(false);
+                                    });
+                                }
+                            });
+                        } else if (data.redirect_url) {
+                            window.location.href = data.redirect_url;
+                        } else {
+                            setPosLoading(false);
+                        }
+                    })
+                    .catch(error => {
+                        let message = 'Terjadi kesalahan saat memproses pembayaran.';
+                        if (error && error.errors) {
+                            message = Object.values(error.errors).flat().join('\n');
+                        } else if (error && (error.error || error.message)) {
+                            message = error.error || error.message;
+                        }
+                        showPosError(message);
+                        setPosLoading(false);
+                    });
+                });
             }
         });
     </script>

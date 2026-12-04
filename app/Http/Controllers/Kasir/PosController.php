@@ -8,13 +8,19 @@ use App\Models\DetailTransaksi;
 use App\Models\TransaksiPenjualan;
 use App\Models\User;
 use App\Services\MemberPointService;
+use App\Services\MidtransService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class PosController extends Controller
 {
-    public function __construct(protected MemberPointService $memberPoints) {}
+    public function __construct(
+        protected MemberPointService $memberPoints,
+        protected MidtransService $midtrans
+    ) {}
 
     public function index(Request $request): View
     {
@@ -118,21 +124,21 @@ class PosController extends Controller
     }
 
     // ================= FUNGSI CHECKOUT =================
-    public function checkout(Request $request): RedirectResponse
+    public function checkout(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'tipe_pesanan'      => ['required', 'in:dine_in,takeaway'],
             'nomor_meja'        => ['required_if:tipe_pesanan,dine_in', 'nullable', 'integer', 'min:1', 'max:20'],
-            'metode_pembayaran' => ['required', 'in:cash,qris'], 
+            'metode_pembayaran' => ['required', 'in:cash,non_tunai,qris'],
             'nama_pelanggan'    => ['nullable', 'string', 'max:255'],
             'no_telepon'        => ['nullable', 'string', 'max:20'],
-            'uang_bayar'        => ['nullable', 'numeric', 'min:0'], 
+            'uang_bayar'        => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $cart = session('pos_cart', []);
 
         if (empty($cart)) {
-            return back()->with('error', 'Keranjang POS masih kosong.');
+            return $this->errorResponse($request, 'Keranjang POS masih kosong.', 400);
         }
 
         $menus = Menu::whereIn('id_menu', array_keys($cart))->get()->keyBy('id_menu');
@@ -150,7 +156,7 @@ class PosController extends Controller
                 $digits = '0' . substr($digits, 2);
             }
             $user = User::where('no_hp', 'like', "%$digits%")->first();
-            
+
             if ($user) {
                 $userId = $user->id_user;
                 $promo = $this->memberPoints->getPromoEligibility($user->id_user)['activePromo'];
@@ -163,14 +169,18 @@ class PosController extends Controller
         }
 
         $total = max(0, $subtotal + $tax - $diskon);
+        $metode = $validated['metode_pembayaran'] === 'qris' ? 'non_tunai' : $validated['metode_pembayaran'];
 
-        // Tentukan Uang Bayar
-        $uangBayar = $total;
-        if ($validated['metode_pembayaran'] === 'cash') {
+        if ($metode === 'cash') {
             if (empty($validated['uang_bayar']) || $validated['uang_bayar'] < $total) {
-                return back()->with('error', 'Uang tunai yang dimasukkan kurang dari total tagihan.');
+                return $this->errorResponse($request, 'Uang tunai yang dimasukkan kurang dari total tagihan.', 422);
             }
             $uangBayar = $validated['uang_bayar'];
+        } else {
+            if ($total <= 0) {
+                return $this->errorResponse($request, 'Total tagihan harus lebih dari Rp 0 untuk pembayaran Non Tunai.', 422);
+            }
+            $uangBayar = 0;
         }
 
         $transaksi = TransaksiPenjualan::create([
@@ -178,12 +188,14 @@ class PosController extends Controller
             'id_promo'          => $promoId,
             'tipe_pesanan'      => $validated['tipe_pesanan'],
             'no_meja'           => $validated['nomor_meja'] ?? null,
+            'total_harga'       => $subtotal + $tax,
             'total_bayar'       => $total,
             'uang_bayar'        => $uangBayar,
             'diskon'            => $diskon,
             'status_pesanan'    => 'pending',
-            'status_pembayaran' => 'terverifikasi',
-            'metode_pembayaran' => $validated['metode_pembayaran'],
+            'status_pembayaran' => $metode === 'cash' ? 'terverifikasi' : 'menunggu',
+            'diverifikasi_oleh' => $metode === 'cash' ? (Auth::user()?->username ?? 'Kasir') : null,
+            'metode_pembayaran' => $metode,
         ]);
 
         foreach ($cart as $menuId => $qty) {
@@ -196,20 +208,98 @@ class PosController extends Controller
             ]);
         }
 
+        if ($metode === 'non_tunai') {
+            try {
+                $snap = $this->midtrans->createSnapToken(
+                    $transaksi,
+                    $validated['nama_pelanggan'] ?? null,
+                    $validated['no_telepon'] ?? null
+                );
+
+                return response()->json([
+                    'snap_token'   => $snap['snap_token'],
+                    'order_id'     => $snap['order_id'],
+                    'verify_url'   => route('kasir.pos.verify-midtrans', $transaksi),
+                    'cancel_url'   => route('kasir.pos.cancel-midtrans', $transaksi),
+                    'redirect_url' => route('kasir.pos.receipt', $transaksi),
+                ]);
+            } catch (\Throwable $e) {
+                $transaksi->detail_transaksi()->delete();
+                $transaksi->delete();
+
+                return response()->json(['error' => $e->getMessage()], 500);
+            }
+        }
+
         session()->forget('pos_cart');
 
         $memberUser = $this->memberPoints->awardFromTransaksi($transaksi);
 
         $kodeTransaksi = '#SLT-' . str_pad($transaksi->id_transaksi, 5, '0', STR_PAD_LEFT);
         $flash = "Transaksi {$kodeTransaksi} berhasil disimpan.";
-        
+
         if ($memberUser) {
             $flash .= " Poin berhasil ditambahkan untuk member ({$memberUser->username}).";
         } elseif (!empty($validated['no_telepon'])) {
             $flash .= " Nomor HP tidak terdaftar sebagai member.";
         }
 
+        if ($request->expectsJson()) {
+            session()->flash('success', $flash);
+
+            return response()->json([
+                'redirect_url' => route('kasir.pos.receipt', $transaksi),
+            ]);
+        }
+
         return redirect()->route('kasir.pos.receipt', $transaksi)->with('success', $flash);
+    }
+
+    public function verifyMidtrans(Request $request, TransaksiPenjualan $transaksi): JsonResponse
+    {
+        $validated = $request->validate([
+            'order_id' => ['required', 'string'],
+        ]);
+
+        $result = $this->midtrans->verifyPaymentWithMidtrans($transaksi, $validated['order_id']);
+
+        if (! $result['verified']) {
+            return response()->json([
+                'verified' => false,
+                'message'  => $result['message'] ?? 'Pembayaran belum terverifikasi di Midtrans.',
+            ], 422);
+        }
+
+        session()->forget('pos_cart');
+
+        $kodeTransaksi = '#SLT-' . str_pad($transaksi->id_transaksi, 5, '0', STR_PAD_LEFT);
+        session()->flash('success', "Pembayaran QRIS {$kodeTransaksi} terverifikasi dan masuk ke pesanan pending.");
+
+        return response()->json([
+            'verified'     => true,
+            'redirect_url' => route('kasir.pos.receipt', $transaksi),
+        ]);
+    }
+
+    public function cancelMidtrans(TransaksiPenjualan $transaksi): JsonResponse
+    {
+        if ($transaksi->status_pembayaran === 'menunggu') {
+            $transaksi->update([
+                'status_pembayaran' => 'ditolak',
+                'status_pesanan'    => 'dibatalkan',
+            ]);
+        }
+
+        return response()->json(['cancelled' => true]);
+    }
+
+    protected function errorResponse(Request $request, string $message, int $status): RedirectResponse|JsonResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['error' => $message], $status);
+        }
+
+        return back()->with('error', $message);
     }
 
     public function receipt(TransaksiPenjualan $transaksi): View

@@ -16,12 +16,7 @@
 
                 {{-- LOGO --}}
                 <a href="{{ route('menu.index') }}" class="flex items-center gap-2 lg:gap-3">
-                    <div class="w-9 h-9 lg:w-11 lg:h-11 rounded-xl bg-sultaf-maroon flex items-center justify-center">
-                        <svg viewBox="0 0 24 24" class="w-4 h-4 lg:w-5 lg:h-5 text-sultaf-gold-light" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                            <path d="M5 3v6a2 2 0 0 0 2 2v10M5 3v6M9 3v6M7 11V3"/>
-                            <path d="M19 3c-2.5 1-3.5 4-2 7l1 2-3 9M19 3l-3 9"/>
-                        </svg>
-                    </div>
+                    <img src="{{ asset('assets/sultaf_logo.jpg') }}" alt="Sultaf Logo" class="w-9 h-9 lg:w-11 lg:h-11 rounded-xl object-cover">
                     <span class="font-serif text-xl lg:text-2xl font-semibold text-sultaf-maroon">Sultaf</span>
                 </a>
 

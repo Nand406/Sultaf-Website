@@ -121,6 +121,8 @@ Route::middleware(['auth', 'role:kasir,admin,owner'])->prefix('kasir')->name('ka
     Route::delete('/pos/{menu}', [PosController::class, 'removeItem'])->name('pos.remove');
     Route::post('/pos/clear', [PosController::class, 'clearCart'])->name('pos.clear');
     Route::post('/pos/checkout', [PosController::class, 'checkout'])->name('pos.checkout');
+    Route::post('/pos/verify-midtrans/{transaksi}', [PosController::class, 'verifyMidtrans'])->name('pos.verify-midtrans');
+    Route::post('/pos/cancel-midtrans/{transaksi}', [PosController::class, 'cancelMidtrans'])->name('pos.cancel-midtrans');
     Route::get('/pos/receipt/{transaksi}', [PosController::class, 'receipt'])->name('pos.receipt');
     
     // TAMBAHAN: Cek Member POS
