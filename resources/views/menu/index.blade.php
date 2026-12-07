@@ -128,7 +128,20 @@
                 {{-- KONTEN --}}
                 <div class="p-4 flex-1 flex flex-col justify-between">
                     <div>
-                        <h3 class="font-serif text-lg font-semibold text-sultaf-ink leading-snug line-clamp-2">{{ __($menu->nama_menu) }}</h3>
+                        <button type="button"
+                                data-menu-id="{{ $menu->id_menu }}"
+                                data-menu-name="{{ __($menu->nama_menu) }}"
+                                data-menu-price="{{ (int) $menu->harga }}"
+                                data-menu-category="{{ $menu->kategori ?? 'Menu' }}"
+                                onclick="openMenuAssistantFor(Number(this.dataset.menuId), this.dataset.menuName, Number(this.dataset.menuPrice), this.dataset.menuCategory)"
+                                class="text-left group w-full cursor-pointer">
+                            <h3 class="font-serif text-lg font-semibold text-sultaf-ink group-hover:text-sultaf-maroon transition-colors leading-snug line-clamp-2">
+                                {{ __($menu->nama_menu) }}
+                            </h3>
+                            <span class="inline-flex items-center gap-1 mt-1 text-[11px] font-medium text-sultaf-maroon/80 group-hover:text-sultaf-maroon">
+                                ✨ Tanya AI tentang menu ini
+                            </span>
+                        </button>
                     </div>
 
                     <div class="flex items-center justify-between mt-4">
@@ -205,4 +218,6 @@
             if (e.key === 'Escape') closeModal();
         });
     </script>
+
+    @include('components.menu-ai-chatbox')
 </x-layouts.app>

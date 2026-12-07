@@ -16,6 +16,7 @@ use App\Http\Controllers\Kasir\PembayaranController;
 use App\Http\Controllers\Kasir\PesananController as KasirPesananController;
 use App\Http\Controllers\Kasir\PosController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\MenuAssistantController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
@@ -45,6 +46,9 @@ Route::get('/', [HomeController::class, 'index'])->name('home'); // <-- CHANGED 
 |--------------------------------------------------------------------------
 */
 Route::get('/menu', [MenuController::class, 'index'])->name('menu.index'); // <-- CHANGED TO /menu
+Route::post('/menu/assistant/chat', [MenuAssistantController::class, 'chat'])
+    ->middleware('throttle:30,1')
+    ->name('menu.assistant.chat');
 
 /*
 |--------------------------------------------------------------------------
