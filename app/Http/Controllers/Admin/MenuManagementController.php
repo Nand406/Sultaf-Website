@@ -25,26 +25,23 @@ class MenuManagementController extends Controller
         return view('admin.menu.create', compact('categories'));
     }
 
-        public function store(Request $request): RedirectResponse
+public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'nama_menu' => ['required', 'string', 'max:255'],
+            'kategori' => ['required', 'in:makanan,minuman,camilan'], // <--- Tambahkan baris ini
             'harga' => ['required', 'numeric', 'min:0'],
             'foto_menu' => ['nullable', 'image', 'max:2048'],
             'status_ketersediaan' => ['required', 'in:tersedia,habis'],
         ]);
 
-        // --- BAGIAN YANG DIUBAH ---
         if ($request->hasFile('foto_menu')) {
             $file = $request->file('foto_menu');
-            // Buat nama unik untuk file
             $filename = time() . '_' . str_replace(' ', '_', $file->getClientOriginalName());
-            // Pindahkan langsung ke folder public/menu-images
             $file->move(public_path('menu-images'), $filename);
             
             $validated['foto_menu'] = 'menu-images/' . $filename;
         }
-        // --------------------------
 
         Menu::create($validated);
 
